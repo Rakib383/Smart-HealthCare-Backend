@@ -101,7 +101,7 @@ const bookAppointment = async (payload: IBookAppointmentPayload, user: IRequestU
                 paymentId: paymentData.id
             },
 
-            success_url: `${envVars.FRONTEND_URL}/payment/success?appointment_id=${appointmentData.id}&payment_id=${paymentData.id}`,
+            success_url: `${envVars.FRONTEND_URL}/payment/success?appointment_id=${appointmentData.id}&payment_id=${paymentData.id}&session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${envVars.FRONTEND_URL}/dashboard/my-appointments?error=payment_cancelled`
 
         })
@@ -469,7 +469,7 @@ const initiatePayment = async (appointmentId: string, user: IRequestUser) => {
             paymentId: appointmentData.payment.id,
         },
 
-        success_url: `${envVars.FRONTEND_URL}/payment/success?appointment_id=${appointmentData.id}&payment_id=${appointmentData.payment.id}`,
+        success_url: `${envVars.FRONTEND_URL}/payment/success?appointment_id=${appointmentData.id}&payment_id=${appointmentData.payment.id}&session_id={CHECKOUT_SESSION_ID}`,
 
         cancel_url: `${envVars.FRONTEND_URL}/dashboard/my-appointments?error=payment_cancelled`,
     })

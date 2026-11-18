@@ -5,8 +5,10 @@ import { Prisma } from "../../generated/prisma/client";
 import status from "http-status";
 import AppError from "../../errorHelpers/appError";
 import { uploadFileToCloudinary } from "../../config/cloudinary.config";
+import { stripe } from "../../config/stripe.config";
 import { prisma } from "../../lib/prisma";
 import { IQueryParams } from "../../interfaces/query.interface";
+import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { sendEmail } from "../../utils/email";
 import { generateInvoicePdf } from "./payment.utils";
 
@@ -86,6 +88,85 @@ const getAllPayments = async (query: IQueryParams) => {
             totalPages: Math.ceil(total / limit),
         },
     };
+};
+
+const verifyCheckoutSession = async (
+    payload: { appointmentId: string; sessionId?: string; paymentId?: string },
+    user: IRequestUser
+) => {
+    const patient = await prisma.patient.findUnique({
+        where: { email: user.email },
+        select: { id: true },
+    });
+
+    if (!patient) {
+        throw new AppError(status.NOT_FOUND, "Patient not found.");
+    }
+
+    const appointment = await prisma.appointment.findFirst({
+        where: {
+            id: payload.appointmentId,
+            patientId: patient.id,
+        },
+        include: { payment: true },
+    });
+
+    const payment = appointment?.payment;
+    if (!appointment || !payment) {
+        throw new AppError(status.NOT_FOUND, "Appointment payment not found.");
+    }
+
+    if (payload.paymentId && payload.paymentId !== payment.id) {
+        throw new AppError(status.FORBIDDEN, "Payment does not match this appointment.");
+    }
+
+    const session = payload.sessionId
+        ? await stripe.checkout.sessions.retrieve(payload.sessionId)
+        : (await stripe.checkout.sessions.list({
+            limit: 100,
+            status: "complete",
+            created: {
+                gte: Math.floor(appointment.createdAt.getTime() / 1000),
+            },
+        })).data.find((checkoutSession) =>
+            checkoutSession.metadata?.appointmentId === appointment.id
+            && checkoutSession.metadata?.paymentId === payment.id
+        );
+
+    if (!session) {
+        return {
+            id: appointment.id,
+            paymentStatus: appointment.paymentStatus,
+        };
+    }
+
+    if (
+        session.metadata?.appointmentId !== appointment.id
+        || session.metadata?.paymentId !== payment.id
+        || session.mode !== "payment"
+    ) {
+        throw new AppError(status.FORBIDDEN, "Checkout session does not match this appointment.");
+    }
+
+    if (session.status !== "complete" || session.payment_status !== "paid") {
+        return {
+            id: appointment.id,
+            paymentStatus: appointment.paymentStatus,
+        };
+    }
+
+    return prisma.$transaction(async (tx) => {
+        await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: PaymentStatus.PAID },
+        });
+
+        return tx.appointment.update({
+            where: { id: appointment.id },
+            data: { paymentStatus: PaymentStatus.PAID },
+            select: { id: true, paymentStatus: true },
+        });
+    });
 };
 
 const handlerStripeWebhookEvent = async (event: Stripe.Event) => {
@@ -248,5 +329,6 @@ const handlerStripeWebhookEvent = async (event: Stripe.Event) => {
 
 export const PaymentService = {
     getAllPayments,
+    verifyCheckoutSession,
     handlerStripeWebhookEvent
 }

@@ -7,6 +7,16 @@ import { PaymentService } from "./payment.service";
 import { stripe } from "../../config/stripe.config";
 import { IQueryParams } from "../../interfaces/query.interface";
 
+const verifyCheckoutSession = catchAsync(async (req: Request, res: Response) => {
+    const result = await PaymentService.verifyCheckoutSession(req.body, req.user!);
+    sendResponse(res, {
+        success: true,
+        httpStatusCode: status.OK,
+        message: "Checkout session verified successfully",
+        data: result,
+    });
+});
+
 const getAllPayments = catchAsync(async (req: Request, res: Response) => {
     const result = await PaymentService.getAllPayments(req.query as IQueryParams);
     sendResponse(res, {
@@ -70,5 +80,6 @@ const handleStripeWebhookEvent = catchAsync(async (req:Request,res:Response) => 
 
 export const PaymentController = {
     getAllPayments,
+    verifyCheckoutSession,
     handleStripeWebhookEvent
 }
