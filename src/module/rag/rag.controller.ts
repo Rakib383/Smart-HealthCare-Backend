@@ -30,9 +30,9 @@ const ingestDoctors = catchAsync(async (req: Request, res: Response) => {
 });
 
 const queryRag = catchAsync(async (req: Request, res: Response) => {
-    const { query, limit, sourceType } = req.body;
+    const { query, limit } = req.body;
 
-    if (!query) {
+    if (typeof query !== "string" || !query.trim()) {
         return sendResponse(res, {
             success: false,
             httpStatusCode: status.BAD_REQUEST,
@@ -40,7 +40,11 @@ const queryRag = catchAsync(async (req: Request, res: Response) => {
         });
     }
 
-    const cacheKey = `rag-query:${query}:${limit ?? 5}:${sourceType ?? "ALL"}`;
+    const normalizedQuery = query.trim();
+    const resultLimit = typeof limit === "number" && Number.isInteger(limit)
+        ? Math.min(Math.max(limit, 1), 5)
+        : 5;
+    const cacheKey = `rag-query:v3:${normalizedQuery}:${resultLimit}`;
 
     try {
 
@@ -65,10 +69,8 @@ const queryRag = catchAsync(async (req: Request, res: Response) => {
     //Cache miss
 
     const result = await ragService.generateAnswer(
-        query,
-        limit ?? 5,
-        sourceType,
-        true,
+        normalizedQuery,
+        resultLimit,
     );
 
     try {

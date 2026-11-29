@@ -5,15 +5,33 @@ import { prisma } from "../../lib/prisma";
 import { EmbeddingService } from "./embedding.service";
 import { IndexingService } from "./indexing.service";
 import { LLMService } from "./llm.service";
+import { SITE_KNOWLEDGE_CONTEXT } from "./site-knowledge";
+
+const doctorSearchTerms =
+    /\b(?:doctor|physician|specialist|cardi(?:ology|ologist)|neuro(?:logy|logist)|dermat(?:ology|ologist)|pediatr(?:ic|ics|ian)|orthop(?:a?edic)s?|gyn(?:ecology|ecologist)|psychiatr(?:y|ist)|dentist|surgeon|urologist|oncologist|ophthalmologist|endocrinologist|gastroenterologist|pulmonologist|nephrologist|rheumatologist|obstetrician)\b/i;
+const doctorSearchIntent =
+    /\b(?:find|search|recommend|suggest|show|list|available|availability|book|schedule|appointment|need|looking|want|have|any)\b|\b(?:is|are)\s+there\b|\bdo\s+you\s+have\b/i;
+const doctorSearchLocation =
+    /\b(?:in|near|around)\s+(?!the\b|my\b|your\b|this\b|that\b|simple\b|general\b|medical\b|health\b|body\b|brain\b|heart\b|medicine\b)[a-z][a-z-]+(?:\s+[a-z][a-z-]+)?\s*[?.!]*$/i;
+
+const toVectorLiteral = (vector: number[]) => `[${vector.join(",")}]`;
+
+type EmbeddedDoctorRow = {
+    sourceId: string;
+    sourceLabel: string | null;
+    content: string;
+    metadata: Record<string, unknown> | null;
+    similarity: number;
+};
 
 export class RAGService {
-    private embeddingService: EmbeddingService;
     private llmService: LLMService;
     private indexingService: IndexingService;
+    private embeddingService: EmbeddingService;
 
     constructor() {
-        this.embeddingService = new EmbeddingService();
         this.indexingService = new IndexingService();
+        this.embeddingService = new EmbeddingService();
         this.llmService = new LLMService();
     }
 
@@ -21,106 +39,89 @@ export class RAGService {
         return this.indexingService.indexDoctorsData();
     }
 
-    async retieveRelevantDocuments(
-        query: string,
-        limit: number = 5,
-        sourceType?: string,
-    ) {
-        try {
-            const queryEmbedding =
-                await this.embeddingService.generateEmbedding(query);
+    private async searchDoctorEmbeddings(query: string, limit: number = 5): Promise<EmbeddedDoctorRow[]> {
+        const safeLimit = Math.max(1, Math.min(limit, 10));
+        const queryEmbedding = await this.embeddingService.generateEmbedding(query);
+        const vectorLiteral = toVectorLiteral(queryEmbedding);
 
-            const vectorLiteral = `[${queryEmbedding.join(",")}]`;
+        const rows = await prisma.$queryRaw<EmbeddedDoctorRow[]>(Prisma.sql`
+            SELECT
+                "sourceId",
+                "sourceLabel",
+                "content",
+                "metadata",
+                1 - ("embedding" <=> CAST(${vectorLiteral} AS vector)) AS "similarity"
+            FROM "document_embeddings"
+            WHERE "isDeleted" = false
+              AND "sourceType" = 'DOCTOR'
+            ORDER BY "embedding" <=> CAST(${vectorLiteral} AS vector) ASC
+            LIMIT ${safeLimit};
+        `);
 
-            const results = await prisma.$queryRaw(Prisma.sql`
-          SELECT id, 
-          "chunkKey",
-           "sourceType", 
-           "sourceId", 
-           "sourceLabel", 
-           content, 
-           metadata, 
-           embedding, 
-           "isDeleted", 
-           "deletedAt", 
-           "createdAt", 
-           "updatedAt",
-            1 - (embedding <=> CAST(${vectorLiteral} AS vector)) as similarity
-          FROM "document_embeddings"
-          WHERE "isDeleted" = false
-          ${sourceType ? Prisma.sql`AND "sourceType" = ${sourceType}` : Prisma.empty}
-          ORDER BY embedding <=> CAST(${vectorLiteral} AS vector)
-          Limit ${limit}
-          `);
-
-            return results;
-        } catch (error) {
-            console.log(error);
-            throw error;
-        }
+        return rows;
     }
 
     async generateAnswer(
         query: string,
         limit: number = 5,
-        sourceType?: string,
-        asJson: boolean = false,
     ) {
         try {
-            const relevantDocs = await this.retieveRelevantDocuments(
-                query,
-                limit,
-                sourceType,
+            const isDoctorSearch = doctorSearchTerms.test(query) && (
+                doctorSearchIntent.test(query) || doctorSearchLocation.test(query)
             );
 
-            // extract content from documents for context
-            const context = (relevantDocs as any)
-                .filter((doc: any) => doc.content)
-                .map((doc: any) => doc.content);
+            if (isDoctorSearch) {
+                const matchedDoctors = await this.searchDoctorEmbeddings(query, limit);
 
-            let answer = await this.llmService.generateResponse(
-                query,
-                context,
-                asJson,
-            );
+                if (matchedDoctors.length > 0) {
+                    const doctorContext = matchedDoctors
+                        .map((doc, idx) => `Doctor Match #${idx + 1}:\n${doc.content}`)
+                        .join("\n\n");
 
-            let parsedAnswer: any = answer;
-            if (asJson) {
-                try {
-                    // If the model wrapped the JSON in markdown blocks, clean it up
-                    if (answer.startsWith("```json")) {
-                        answer = answer
-                            .replace(/```json\n?/, "")
-                            .replace(/```$/, "")
-                            .trim();
-                    } else if (answer.startsWith("```")) {
-                        answer = answer
-                            .replace(/```\n?/, "")
-                            .replace(/```$/, "")
-                            .trim();
-                    }
-                    parsedAnswer = JSON.parse(answer);
-                } catch (e) {
-                    console.error("Failed to parse LLM JSON response:", e);
-                    throw e;
+                    const answer = await this.llmService.generateResponse(
+                        query,
+                        [SITE_KNOWLEDGE_CONTEXT, `LIVE HEALORA DOCTOR DIRECTORY RESULTS:\n${doctorContext}`],
+                    );
+
+                    return {
+                        answer,
+                        sources: matchedDoctors.map((doc) => ({
+                            sourceId: doc.sourceId,
+                            sourceLabel: doc.sourceLabel,
+                            similarity: Number(doc.similarity),
+                            metadata: doc.metadata,
+                        })),
+                        contextUsed: true,
+                    };
                 }
+
+                const noMatchContext = `LIVE HEALORA DOCTOR DIRECTORY RESULT: The directory was searched for "${query}" and no active matching doctor records were found. Do not say that you lack access to the directory. State that no matching active doctors are currently listed, then answer any general part of the question without inventing Healora doctors.`;
+
+                const answer = await this.llmService.generateResponse(
+                    query,
+                    [SITE_KNOWLEDGE_CONTEXT, noMatchContext],
+                );
+
+                return {
+                    answer,
+                    sources: [],
+                    contextUsed: false,
+                };
             }
 
+            const answer = await this.llmService.generateResponse(
+                query,
+                [SITE_KNOWLEDGE_CONTEXT],
+            );
+
             return {
-                answer: parsedAnswer,
-                sources: (relevantDocs as any).map((doc: any) => ({
-                    id: doc.id,
-                    chunkKey: doc.chunkKey,
-                    sourceType: doc.sourceType,
-                    sourceId: doc.sourceId,
-                    sourceLabel: doc.sourceLabel,
-                    content: doc.content,
-                    similarity: doc.similarity,
-                })),
-                contextUsed: context.length > 0,
+                answer,
+                sources: [],
+                contextUsed: true,
             };
         } catch (error) {
-            console.log(error);
+            console.error("Failed to generate assistant answer:", error);
+            throw error;
         }
     }
 
