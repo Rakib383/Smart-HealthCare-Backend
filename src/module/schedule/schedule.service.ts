@@ -7,6 +7,9 @@ import { scheduleFilterableFields, scheduleIncludeConfig, scheduleSearchableFiel
 import { ICreateSchedulePayload, IUpdateSchedulePayload } from "./schedule.interface";
 import { convertDateTime } from "./schedule.utils";
 
+const scheduleCreationLockNamespace = 1396912196;
+const scheduleCreationLockId = 1397054549;
+
 const createSchedule = async (payload: ICreateSchedulePayload) => {
 
     const { startDate, endDate, startTime, endTime } = payload;
@@ -16,7 +19,7 @@ const createSchedule = async (payload: ICreateSchedulePayload) => {
     const currentDate = new Date(startDate);
     const lastDate = new Date(endDate);
 
-    const schedules = [];
+    const schedules: Array<{ startDateTime: Date; endDateTime: Date }> = [];
 
     while (currentDate <= lastDate) {
         const startDateTime = new Date(
@@ -40,36 +43,57 @@ const createSchedule = async (payload: ICreateSchedulePayload) => {
         );
 
         while (startDateTime < endDateTime) {
-            const s = convertDateTime(startDateTime);
-            const e = convertDateTime(addMinutes(startDateTime, interval));
-
-            const scheduleData = {
-                startDateTime: s,
-                endDateTime: e
-            }
-
-            const existingSchedule = await prisma.schedule.findFirst({
-                where: {
-                    startDateTime: scheduleData.startDateTime,
-                    endDateTime: scheduleData.endDateTime
-                }
-            })
-
-            if (!existingSchedule) {
-                const result = await prisma.schedule.create({
-                    data: scheduleData
-                })
-                // console.log(result);
-                schedules.push(result);
-            }
+            schedules.push({
+                startDateTime: convertDateTime(startDateTime),
+                endDateTime: convertDateTime(addMinutes(startDateTime, interval)),
+            });
 
             startDateTime.setMinutes(startDateTime.getMinutes() + interval)
         }
 
         currentDate.setDate(currentDate.getDate() + 1);
-    }  
+    }
 
-    return schedules;
+    const firstSchedule = schedules[0]
+    const lastSchedule = schedules[schedules.length - 1]
+    if (!firstSchedule || !lastSchedule) return []
+
+    return prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(${scheduleCreationLockNamespace}, ${scheduleCreationLockId})`
+
+        const existingSchedules = await transaction.schedule.findMany({
+            where: {
+                startDateTime: {
+                    gte: firstSchedule.startDateTime,
+                    lt: lastSchedule.endDateTime,
+                },
+            },
+            select: {
+                startDateTime: true,
+                endDateTime: true,
+            },
+        })
+
+        const getScheduleKey = (startDateTime: Date, endDateTime: Date) =>
+            `${startDateTime.getTime()}:${endDateTime.getTime()}`
+        const existingScheduleKeys = new Set(
+            existingSchedules.map((schedule) =>
+                getScheduleKey(schedule.startDateTime, schedule.endDateTime),
+            ),
+        )
+        const schedulesToCreate = schedules.filter(
+            (schedule) =>
+                !existingScheduleKeys.has(
+                    getScheduleKey(schedule.startDateTime, schedule.endDateTime),
+                ),
+        )
+
+        if (schedulesToCreate.length === 0) return []
+
+        return transaction.schedule.createManyAndReturn({
+            data: schedulesToCreate,
+        })
+    })
 }
 
 const getAllSchedules = async (query: IQueryParams) => {
