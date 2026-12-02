@@ -95,7 +95,12 @@ export class IndexingService {
 
                 const specialtiesList = doctor.specialties.map((ds) => ds.specialty.title).join("\n")
 
-                const reviewsText = doctor.reviews.map((r) => `-Rating: ${r.rating}/5. Comment:${r.comment || "No Comment"} `)
+                const reviewsText = doctor.reviews
+                    .map((r) => `- Rating: ${r.rating}/5. Comment: ${r.comment || "No Comment"}`)
+                    .join("\n")
+                const averageRating = doctor.reviews.length > 0
+                    ? `${doctor.averageRating}/5`
+                    : "N/A (not available yet)"
 
                 const content = `Doctor Name: ${doctor.name}
                 Experience:${doctor.experience} years
@@ -103,7 +108,7 @@ export class IndexingService {
                 Designation:${doctor.designation} 
                 Appointment Fee:${doctor.appointmentFee} 
                 Current Working Place:${doctor.currentWorkingPlace} 
-                Average Rating:${doctor.averageRating}/5
+                Average Rating:${averageRating}
                 Specialties:${specialtiesList || "None listed"}
                 Patient Reviews:${reviewsText || "No reviews yet."}
                 `
@@ -112,7 +117,7 @@ export class IndexingService {
                     doctorId: doctor.id,
                     name: doctor.name,
                     specialties: doctor.specialties.map((ds) => ds.specialty.title),
-                    averageRating: doctor.averageRating,
+                    averageRating: doctor.reviews.length > 0 ? doctor.averageRating : null,
                     experience: doctor.experience
                 }
 

@@ -44,7 +44,7 @@ const queryRag = catchAsync(async (req: Request, res: Response) => {
     const resultLimit = typeof limit === "number" && Number.isInteger(limit)
         ? Math.min(Math.max(limit, 1), 5)
         : 5;
-    const cacheKey = `rag-query:v3:${normalizedQuery}:${resultLimit}`;
+    const cacheKey = `rag-query:v4:${normalizedQuery}:${resultLimit}`;
 
     try {
 
