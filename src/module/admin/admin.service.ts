@@ -41,16 +41,23 @@ const updateAdmin = async (id: string, payload: IUpdateAdminPayload) => {
 
     const { admin } = payload;
 
-    const updatedAdmin = await prisma.admin.update({
-        where: {
-            id,
-        },
-        data: {
-            ...admin,
-        }
-    })
+    const { profilePhoto, ...adminData } = admin ?? {};
 
-    return updatedAdmin;
+    return prisma.$transaction(async (tx) => {
+        const updatedAdmin = await tx.admin.update({
+            where: { id },
+            data: adminData,
+        });
+
+        if (profilePhoto !== undefined) {
+            await tx.user.update({
+                where: { id: isAdminExist.userId },
+                data: { image: profilePhoto },
+            });
+        }
+
+        return updatedAdmin;
+    });
 }
 
 //soft delete admin user by setting isDeleted to true and also delete the user session and account

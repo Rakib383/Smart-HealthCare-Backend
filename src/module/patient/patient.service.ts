@@ -99,20 +99,20 @@ const updateMyProfile = async (user:IRequestUser,payload:IUpdatePatientProfilePa
 
     await prisma.$transaction(async (tx) => {
         if(payload.patientInfo) {
+            const { profilePhoto, ...patientInfo } = payload.patientInfo;
+
             await tx.patient.update({
                 where:{
                     id:patientData.id
                 },
-                data:{
-                    ...payload.patientInfo
-                }
+                data: patientInfo,
             })
 
-            if(payload.patientInfo.name || payload.patientInfo.profilePhoto) {
+            if(payload.patientInfo.name || profilePhoto) {
             
                 const userData = {
                     name:payload.patientInfo.name ? payload.patientInfo.name: patientData.name,
-                    image: payload.patientInfo.profilePhoto ? payload.patientInfo.profilePhoto : patientData.profilePhoto
+                    ...(profilePhoto ? { image: profilePhoto } : {}),
                 }
 
                 await tx.user.update({

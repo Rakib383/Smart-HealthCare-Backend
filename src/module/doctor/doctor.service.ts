@@ -74,14 +74,23 @@ const updateDoctor = async (id: string, payload: IUpdateDoctorPayload) => {
 
     await prisma.$transaction(async (tx) => {
         if (doctorData) {
+            const { profilePhoto, ...doctorFields } = doctorData;
+
             await tx.doctor.update({
                 where: {
                     id,
                 },
                 data: {
-                    ...doctorData,
+                    ...doctorFields,
                 }
             })
+
+            if (profilePhoto !== undefined) {
+                await tx.user.update({
+                    where: { id: isDoctorExist.userId },
+                    data: { image: profilePhoto },
+                });
+            }
         }
 
         if (specialties && specialties.length > 0) {

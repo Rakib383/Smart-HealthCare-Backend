@@ -3,7 +3,8 @@ import AppError from "../../errorHelpers/appError";
 import { Role, Specialty } from "../../generated/prisma/client";
 import { auth } from "../../lib/auth";
 import { prisma } from "../../lib/prisma";
-import { ICreateDoctorPayload } from "./user.interface";
+import { ICreateDoctorPayload, IUpdateMyProfilePayload } from "./user.interface";
+import { IRequestUser } from "../../interfaces/requestUser.interface";
 
 
 const createDoctor = async (payload:ICreateDoctorPayload) => {
@@ -49,10 +50,19 @@ const createDoctor = async (payload:ICreateDoctorPayload) => {
     try {
 
       const doctor = await prisma.$transaction(async (tx) => {
+            const { profilePhoto, ...doctorProfileData } = payload.doctor;
+
+            if (profilePhoto) {
+                await tx.user.update({
+                    where: { id: userData.user.id },
+                    data: { image: profilePhoto },
+                });
+            }
+
             const doctorData = await tx.doctor.create({
                 data:{
                     userId:userData.user.id,
-                    ...payload.doctor
+                    ...doctorProfileData
                 }
 
             })
@@ -142,9 +152,100 @@ const createDoctor = async (payload:ICreateDoctorPayload) => {
 
 }
 
+const updateMyProfile = async (
+    user: IRequestUser,
+    payload: IUpdateMyProfilePayload,
+    profilePhoto?: string,
+) => {
+    return prisma.$transaction(async (tx) => {
+        const currentUser = await tx.user.findUnique({
+            where: { id: user.userId },
+            select: {
+                id: true,
+                role: true,
+                image: true,
+                patient: { select: { id: true } },
+                doctor: { select: { id: true } },
+                admin: { select: { id: true } },
+            },
+        });
+
+        if (!currentUser) {
+            throw new AppError(status.NOT_FOUND, "User profile not found");
+        }
+
+        const updatedUser = await tx.user.update({
+            where: { id: currentUser.id },
+            data: {
+                name: payload.name,
+                ...(profilePhoto ? { image: profilePhoto } : {}),
+            },
+            select: {
+                name: true,
+                role: true,
+                image: true,
+            },
+        });
+
+        const profileData = {
+            name: payload.name,
+            ...(payload.contactNumber !== undefined ? { contactNumber: payload.contactNumber } : {}),
+            ...(payload.address !== undefined ? { address: payload.address } : {}),
+        };
+
+        let updatedProfile: {
+            contactNumber: string | null;
+            address: string | null;
+        };
+
+        switch (currentUser.role) {
+            case Role.PATIENT:
+                if (!currentUser.patient) {
+                    throw new AppError(status.NOT_FOUND, "Patient profile not found");
+                }
+                updatedProfile = await tx.patient.update({
+                    where: { userId: currentUser.id },
+                    data: profileData,
+                    select: { contactNumber: true, address: true },
+                });
+                break;
+            case Role.DOCTOR:
+                if (!currentUser.doctor) {
+                    throw new AppError(status.NOT_FOUND, "Doctor profile not found");
+                }
+                updatedProfile = await tx.doctor.update({
+                    where: { userId: currentUser.id },
+                    data: profileData,
+                    select: { contactNumber: true, address: true },
+                });
+                break;
+            case Role.ADMIN:
+            case Role.SUPER_ADMIN:
+                if (!currentUser.admin) {
+                    throw new AppError(status.NOT_FOUND, "Admin profile not found");
+                }
+                updatedProfile = await tx.admin.update({
+                    where: { userId: currentUser.id },
+                    data: profileData,
+                    select: { contactNumber: true, address: true },
+                });
+                break;
+            default:
+                throw new AppError(status.FORBIDDEN, "This account cannot update a profile");
+        }
+
+        return {
+            ...updatedUser,
+            contactNumber: updatedProfile.contactNumber,
+            address: updatedProfile.address,
+        };
+    });
+};
+
 
 
 export const userServices = {
     createDoctor,
+    updateMyProfile,
 
 }

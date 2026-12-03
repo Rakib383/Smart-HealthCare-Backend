@@ -20,3 +20,15 @@ export const createDoctorZodSchema = z.object({
     }),
     specialties: z.array(z.uuid(), "specialties must be an array of strings").min(1, "at least one specialty is required ")
 })
+
+export const updateMyProfileZodSchema = z.object({
+    name: z.string().trim().min(1, "Name is required").max(100, "Name must be at most 100 characters"),
+    contactNumber: z.preprocess(
+        (value) => typeof value === "string" ? value.trim() || null : value,
+        z.string().max(20, "Phone number must be at most 20 characters").nullable().optional(),
+    ),
+    address: z.preprocess(
+        (value) => typeof value === "string" ? value.trim() || null : value,
+        z.string().max(200, "Address must be at most 200 characters").nullable().optional(),
+    ),
+})

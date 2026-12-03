@@ -19,3 +19,9 @@ export interface ICreateDoctorPayload {
     };
     specialties:string[]
 }
+
+export interface IUpdateMyProfilePayload {
+    name: string;
+    contactNumber?: string | null;
+    address?: string | null;
+}

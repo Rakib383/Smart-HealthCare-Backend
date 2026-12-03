@@ -1,9 +1,11 @@
 import { CloudinaryStorage } from "multer-storage-cloudinary";
 import { cloudinaryUpload } from "./cloudinary.config";
 import multer from "multer";
+import status from "http-status";
+import AppError from "../errorHelpers/appError";
 
 
-const storage =  new CloudinaryStorage({
+const storage = new CloudinaryStorage({
     cloudinary:cloudinaryUpload,
     params: async (req,file) => {
 
@@ -32,3 +34,20 @@ const storage =  new CloudinaryStorage({
 })
 
 export const multerUpload = multer({storage})
+export const profilePhotoUpload = multer({
+    storage,
+    limits: {
+        files: 1,
+        fileSize: 5 * 1024 * 1024,
+    },
+    fileFilter: (_req, file, callback) => {
+        const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];
+
+        if (!allowedMimeTypes.includes(file.mimetype)) {
+            callback(new AppError(status.BAD_REQUEST, "Profile photos must be JPG, PNG, or WebP images"));
+            return;
+        }
+
+        callback(null, true);
+    },
+});
