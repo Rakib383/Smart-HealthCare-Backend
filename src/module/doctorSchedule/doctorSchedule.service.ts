@@ -4,7 +4,7 @@ import { IQueryParams } from "../../interfaces/query.interface";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { prisma } from "../../lib/prisma";
 import { QueryBuilder } from "../../utils/QueryBuilder";
-import { doctorScheduleFilterableFields, doctorScheduleIncludeConfig, doctorScheduleSearchableFields } from "./doctorSchedule.constant";
+import { doctorScheduleFilterableFields, doctorScheduleSearchableFields } from "./doctorSchedule.constant";
 import { ICreateDoctorSchedulePayload, IUpdateDoctorSchedulePayload } from "./doctorSchedule.interface";
 
 const createMyDoctorSchedule = async (user: IRequestUser, payload: ICreateDoctorSchedulePayload) => {
@@ -68,7 +68,6 @@ const getMyDoctorSchedules = async (user: IRequestUser, query: IQueryParams) => 
         })
         .sort()
         .fields()
-        .dynamicInclude(doctorScheduleIncludeConfig)
         .execute();
     return doctorSchedules;
 }
@@ -83,7 +82,14 @@ const getAllDoctorSchedules = async (query: IQueryParams) => {
         .search()
         .filter()
         .paginate()
-        .dynamicInclude(doctorScheduleIncludeConfig)
+        .include({
+            doctor: {
+                include: {
+                    user: true
+                }
+            },
+            schedule: true
+        })
         .sort()
         .execute();
 

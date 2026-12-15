@@ -69,7 +69,7 @@ export class QueryBuilder<
     filter(): this {
 
         const { filterableFields } = this.config;
-        const excludedField = ['searchTerm', 'page', 'limit', 'sortBy', 'sortOrder', 'fields', 'include', 'includes'];
+        const excludedField = ['searchTerm', 'page', 'limit', 'sortBy', 'sortOrder', 'fields'];
 
         const filterParams: Record<string, unknown> = {};
 

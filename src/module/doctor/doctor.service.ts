@@ -5,7 +5,7 @@ import { IUpdateDoctorPayload } from "./doctor.interface"
 import { UserStatus } from "../../generated/prisma/enums"
 import { IQueryParams } from "../../interfaces/query.interface"
 import { QueryBuilder } from "../../utils/QueryBuilder"
-import { doctorFilterableFields, doctorIncludeConfig, doctorSearchableFields } from "./doctor.constant"
+import { doctorFilterableFields, doctorSearchableFields } from "./doctor.constant"
 import { Doctor, Prisma } from "../../generated/prisma/client"
 
 

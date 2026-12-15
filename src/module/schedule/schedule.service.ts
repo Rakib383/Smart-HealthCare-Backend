@@ -3,7 +3,7 @@ import { Prisma, Schedule } from "../../generated/prisma/client";
 import { IQueryParams } from "../../interfaces/query.interface";
 import { prisma } from "../../lib/prisma";
 import { QueryBuilder } from "../../utils/QueryBuilder";
-import { scheduleFilterableFields, scheduleIncludeConfig, scheduleSearchableFields } from "./schedule.constant";
+import { scheduleFilterableFields, scheduleSearchableFields } from "./schedule.constant";
 import { ICreateSchedulePayload, IUpdateSchedulePayload } from "./schedule.interface";
 import { convertDateTime } from "./schedule.utils";
 
@@ -110,7 +110,6 @@ const getAllSchedules = async (query: IQueryParams) => {
         .search()
         .filter()
         .paginate()
-        .dynamicInclude(scheduleIncludeConfig)
         .sort()
         .fields()
         .execute();
