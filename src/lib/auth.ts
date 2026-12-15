@@ -30,7 +30,6 @@ export const auth = betterAuth({
                     status: UserStatus.ACTIVE,
                     needPasswordChange: false,
                     emailVerified: true,
-                    isDeleted: false,
                     deletedAt: null
                 }
             }
@@ -62,11 +61,6 @@ export const auth = betterAuth({
                 defaultValue: false
             },
 
-            isDeleted: {
-                type: "boolean",
-                required: true,
-                defaultValue: false
-            },
             deletedAt: {
                 type: "date",
                 required: false,

@@ -51,7 +51,7 @@ export const checkAuth = (...authRoles: Role[]) => async (req: Request, res: Res
 
                 }
 
-                if (user.status === UserStatus.BLOCKED || user.status === UserStatus.DELETED) {
+                if (user.deletedAt || user.status === UserStatus.BLOCKED || user.status === UserStatus.DELETED) {
                     throw new AppError(status.UNAUTHORIZED, "unauthorized access! user is not active")
                 }
 

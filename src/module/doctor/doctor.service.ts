@@ -9,32 +9,37 @@ import { doctorFilterableFields, doctorIncludeConfig, doctorSearchableFields } f
 import { Doctor, Prisma } from "../../generated/prisma/client"
 
 
-const getAllDoctors = async ( query:IQueryParams) => {
+const getAllDoctors = async (query: IQueryParams) => {
 
-  const queryBuilder = new QueryBuilder <Doctor,Prisma.DoctorWhereInput,Prisma.DoctorInclude>(prisma.doctor,query,{
-    searchableFields:doctorSearchableFields,
-    filterableFields:doctorFilterableFields,
-  })
+    const queryBuilder = new QueryBuilder<Doctor, Prisma.DoctorWhereInput, Prisma.DoctorInclude>(prisma.doctor, query, {
+        searchableFields: doctorSearchableFields,
+        filterableFields: doctorFilterableFields,
+        arrayRelationPaths: ["specialties"],
+        fieldAliases: {
+            name: "user.name",
+            email: "user.email",
+            profilePhoto: "user.image",
+        },
+    })
 
-  const result = await queryBuilder
-                    .search()
-                    .filter()
-                    .where({
-                        isDeleted:false
-                    })
-                    .include({
-                        user:true,
-                        specialties:{
-                            include:{
-                                specialty:true
-                            }
-                        }
-                    })
-                    .dynamicInclude(doctorIncludeConfig)
-                    .paginate()
-                    .sort()
-                    .fields()
-                    .execute()
+    const result = await queryBuilder
+        .search()
+        .filter()
+        .where({
+            user: { deletedAt: null }
+        })
+        .include({
+            user: true,
+            specialties: {
+                include: {
+                    specialty: true
+                }
+            }
+        })
+        .paginate()
+        .sort()
+        .fields()
+        .execute()
 
     return result
 }
@@ -43,7 +48,7 @@ const getDoctorById = async (id: string) => {
     const doctor = await prisma.doctor.findUnique({
         where: {
             id,
-            isDeleted: false,
+            user: { deletedAt: null },
         },
         include: {
             user: true,
@@ -74,7 +79,7 @@ const updateDoctor = async (id: string, payload: IUpdateDoctorPayload) => {
 
     await prisma.$transaction(async (tx) => {
         if (doctorData) {
-            const { profilePhoto, ...doctorFields } = doctorData;
+            const { name, profilePhoto, ...doctorFields } = doctorData;
 
             await tx.doctor.update({
                 where: {
@@ -88,7 +93,15 @@ const updateDoctor = async (id: string, payload: IUpdateDoctorPayload) => {
             if (profilePhoto !== undefined) {
                 await tx.user.update({
                     where: { id: isDoctorExist.userId },
-                    data: { image: profilePhoto },
+                    data: {
+                        ...(name ? { name } : {}),
+                        image: profilePhoto,
+                    },
+                });
+            } else if (name) {
+                await tx.user.update({
+                    where: { id: isDoctorExist.userId },
+                    data: { name },
                 });
             }
         }
@@ -141,18 +154,9 @@ const deleteDoctor = async (id: string) => {
     }
 
     await prisma.$transaction(async (tx) => {
-        await tx.doctor.update({
-            where: { id },
-            data: {
-                isDeleted: true,
-                deletedAt: new Date(),
-            },
-        })
-
         await tx.user.update({
             where: { id: isDoctorExist.userId },
             data: {
-                isDeleted: true,
                 deletedAt: new Date(),
                 status: UserStatus.DELETED // Optional: you may also want to block the user
             },

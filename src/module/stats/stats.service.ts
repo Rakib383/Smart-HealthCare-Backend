@@ -113,7 +113,7 @@ const getDoctorStatsData = async (user:IRequestUser) => {
 
     const doctorData = await prisma.doctor.findUniqueOrThrow({
         where:{
-            email:user.email
+            userId:user.userId
         }
     })
 
@@ -179,9 +179,9 @@ const getDoctorStatsData = async (user:IRequestUser) => {
 
 const getPatientStatsData = async (user:IRequestUser) => {
 
-    const patientData = await prisma.patient.findFirstOrThrow({
+    const patientData = await prisma.patient.findUniqueOrThrow({
         where:{
-            email:user.email
+            userId:user.userId
         }
     })
 

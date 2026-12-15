@@ -12,7 +12,7 @@ const giveReview = async (user: IRequestUser, payload: ICreateReviewPayload) => 
 
     const patientData = await prisma.patient.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     })
 
@@ -84,10 +84,10 @@ const getAllReviews = async (query: IQueryParams) => {
             "id",
             "appointmentId",
             "comment",
-            "patient.name",
-            "patient.email",
-            "doctor.name",
-            "doctor.email",
+            "patient.user.name",
+            "patient.user.email",
+            "doctor.user.name",
+            "doctor.user.email",
         ],
         filterableFields: ["id", "appointmentId", "patientId", "doctorId", "rating"],
     });
@@ -97,8 +97,8 @@ const getAllReviews = async (query: IQueryParams) => {
         .filter()
         .paginate()
         .include({
-            doctor: true,
-            patient: true,
+            doctor: { include: { user: true } },
+            patient: { include: { user: true } },
             appointment: {
                 include: {
                     schedule: true,
@@ -122,7 +122,7 @@ const myReviews = async (user: IRequestUser) => {
     if (isUserExist.role === Role.DOCTOR) {
         const doctorData = await prisma.doctor.findUniqueOrThrow({
             where: {
-                email: user?.email
+                userId: user.userId
             }
         });
         return await prisma.review.findMany({
@@ -130,8 +130,8 @@ const myReviews = async (user: IRequestUser) => {
                 doctorId: doctorData.id
             },
             include: {
-                patient: true,
-                doctor: true,
+                patient: { include: { user: true } },
+                doctor: { include: { user: true } },
                 appointment: {
                     include: {
                         schedule: true
@@ -144,7 +144,7 @@ const myReviews = async (user: IRequestUser) => {
     if (isUserExist.role === Role.PATIENT) {
         const patientData = await prisma.patient.findUniqueOrThrow({
             where: {
-                email: user?.email
+                userId: user.userId
             }
         });
         return await prisma.review.findMany({
@@ -152,8 +152,8 @@ const myReviews = async (user: IRequestUser) => {
                 patientId: patientData.id
             },
             include: {
-                doctor: true,
-                patient: true,
+                doctor: { include: { user: true } },
+                patient: { include: { user: true } },
                 appointment: {
                     include: {
                         schedule: true
@@ -168,7 +168,7 @@ const myReviews = async (user: IRequestUser) => {
 const updateReview = async (user: IRequestUser, reviewId: string, payload: IUpdateReviewPayload) => {
     const patientData = await prisma.patient.findUniqueOrThrow({
         where: {
-            email: user?.email
+            userId: user.userId
         }
     });
     const reviewData = await prisma.review.findUniqueOrThrow({
@@ -217,7 +217,7 @@ const updateReview = async (user: IRequestUser, reviewId: string, payload: IUpda
 const deleteReview = async (user: IRequestUser, reviewId: string) => {
     const patientData = await prisma.patient.findUniqueOrThrow({
         where: {
-            email: user?.email
+            userId: user.userId
         }
     });
     const reviewData = await prisma.review.findUniqueOrThrow({

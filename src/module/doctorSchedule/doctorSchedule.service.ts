@@ -10,7 +10,7 @@ import { ICreateDoctorSchedulePayload, IUpdateDoctorSchedulePayload } from "./do
 const createMyDoctorSchedule = async (user: IRequestUser, payload: ICreateDoctorSchedulePayload) => {
     const doctorData = await prisma.doctor.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     });
 
@@ -42,7 +42,7 @@ const createMyDoctorSchedule = async (user: IRequestUser, payload: ICreateDoctor
 const getMyDoctorSchedules = async (user: IRequestUser, query: IQueryParams) => {
     const doctorData = await prisma.doctor.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     });
     const queryBuilder = new QueryBuilder<DoctorSchedules, Prisma.DoctorSchedulesWhereInput, Prisma.DoctorSchedulesInclude>(prisma.doctorSchedules,
@@ -100,7 +100,7 @@ const getDoctorScheduleById = async (doctorId: string, scheduleId: string) => {
         },
         include: {
             schedule: true,
-            doctor: true
+            doctor: { include: { user: true } }
         }
     });
     return doctorSchedule;
@@ -117,9 +117,8 @@ const getAvailableDoctorSchedules = async (doctorId: string) => {
                 }
             },
             doctor: {
-                isDeleted: false,
                 user: {
-                    isDeleted: false,
+                    deletedAt: null,
                     status: UserStatus.ACTIVE
                 }
             }
@@ -139,7 +138,7 @@ const getAvailableDoctorSchedules = async (doctorId: string) => {
 const updateMyDoctorSchedule = async (user: IRequestUser, payload: IUpdateDoctorSchedulePayload) => {
     const doctorData = await prisma.doctor.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     });
 
@@ -177,7 +176,7 @@ const updateMyDoctorSchedule = async (user: IRequestUser, payload: IUpdateDoctor
 const deleteMyDoctorSchedule = async (id: string, user: IRequestUser) => {
     const doctorData = await prisma.doctor.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     });
 

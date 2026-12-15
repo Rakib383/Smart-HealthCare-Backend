@@ -46,10 +46,10 @@ const getAllPayments = async (query: IQueryParams) => {
                 { id: textFilter },
                 { transactionId: textFilter },
                 { appointmentId: textFilter },
-                { appointment: { is: { patient: { is: { name: textFilter } } } } },
-                { appointment: { is: { patient: { is: { email: textFilter } } } } },
-                { appointment: { is: { doctor: { is: { name: textFilter } } } } },
-                { appointment: { is: { doctor: { is: { email: textFilter } } } } },
+                { appointment: { is: { patient: { is: { user: { is: { name: textFilter } } } } } } },
+                { appointment: { is: { patient: { is: { user: { is: { email: textFilter } } } } } } },
+                { appointment: { is: { doctor: { is: { user: { is: { name: textFilter } } } } } } },
+                { appointment: { is: { doctor: { is: { user: { is: { email: textFilter } } } } } } },
             ],
         } : {}),
     };
@@ -65,10 +65,18 @@ const getAllPayments = async (query: IQueryParams) => {
                 appointment: {
                     include: {
                         doctor: {
-                            select: { id: true, name: true, email: true, profilePhoto: true },
+                            select: {
+                                id: true,
+                                userId: true,
+                                user: { select: { name: true, email: true, image: true, deletedAt: true } },
+                            },
                         },
                         patient: {
-                            select: { id: true, name: true, email: true, profilePhoto: true },
+                            select: {
+                                id: true,
+                                userId: true,
+                                user: { select: { name: true, email: true, image: true, deletedAt: true } },
+                            },
                         },
                         schedule: {
                             select: { startDateTime: true, endDateTime: true },
@@ -95,7 +103,7 @@ const verifyCheckoutSession = async (
     user: IRequestUser
 ) => {
     const patient = await prisma.patient.findUnique({
-        where: { email: user.email },
+        where: { userId: user.userId },
         select: { id: true },
     });
 
@@ -198,8 +206,8 @@ const handlerStripeWebhookEvent = async (event: Stripe.Event) => {
             const appointment = await prisma.appointment.findUnique({
                 where: { id: appointmentId },
                 include: {
-                    patient: true,
-                    doctor: true,
+                    patient: { include: { user: true } },
+                    doctor: { include: { user: true } },
                     schedule: true,
                     payment: true
                 }
@@ -231,9 +239,9 @@ const handlerStripeWebhookEvent = async (event: Stripe.Event) => {
                         // Generate invoice PDF
                         pdfBuffer = await generateInvoicePdf({
                             invoiceId: appointment.payment?.id || paymentId,
-                            patientName: appointment.patient.name,
-                            patientEmail: appointment.patient.email,
-                            doctorName: appointment.doctor.name,
+                            patientName: appointment.patient.user.name,
+                            patientEmail: appointment.patient.user.email,
+                            doctorName: appointment.doctor.user.name,
                             appointmentDate: appointment.schedule.startDateTime.toString(),
                             amount: appointment.payment?.amount || 0,
                             transactionId: appointment.payment?.transactionId || "",
@@ -274,15 +282,15 @@ const handlerStripeWebhookEvent = async (event: Stripe.Event) => {
             if (session.payment_status === "paid" && result.invoiceUrl) {
                 try {
                     await sendEmail({
-                        to: appointment.patient.email,
-                        subject: `Payment Confirmation & Invoice - Appointment with ${appointment.doctor.name}`,
+                        to: appointment.patient.user.email,
+                        subject: `Payment Confirmation & Invoice - Appointment with ${appointment.doctor.user.name}`,
                         templateName: "invoice",
                         templateData: {
-                            patientName: appointment.patient.name,
+                            patientName: appointment.patient.user.name,
                             invoiceId: appointment.payment?.id || paymentId,
                             transactionId: appointment.payment?.transactionId || "",
                             paymentDate: new Date().toLocaleDateString(),
-                            doctorName: appointment.doctor.name,
+                            doctorName: appointment.doctor.user.name,
                             appointmentDate: new Date(appointment.schedule.startDateTime).toLocaleDateString(),
                             amount: appointment.payment?.amount || 0,
                             invoiceUrl: result.invoiceUrl
@@ -296,7 +304,7 @@ const handlerStripeWebhookEvent = async (event: Stripe.Event) => {
                         ]
                     });
 
-                    console.log(`✅ Invoice email sent to ${appointment.patient.email}`);
+                    console.log(`✅ Invoice email sent to ${appointment.patient.user.email}`);
                 } catch (emailError) {
                     console.error("❌ Error sending invoice email:", emailError);
                     // Log but don't fail the payment if email fails

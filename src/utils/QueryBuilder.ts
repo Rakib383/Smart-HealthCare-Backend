@@ -12,9 +12,9 @@ export class QueryBuilder<
     private page: number = 1;
     private limit: number = 10;
     private skip: number = 0;
-    private sortBy: string = 'createdAt';
-    private sortOrder: 'asc' | 'desc' = 'desc';
-    private selectFields: Record<string, boolean> | undefined;
+    // private sortBy: string = 'createdAt';
+    // private sortOrder: 'asc' | 'desc' = 'desc';
+    private selectFields: Record<string, unknown> | undefined;
 
     constructor(
         private model: PrismaModelDelegate,
@@ -43,58 +43,12 @@ export class QueryBuilder<
 
         if (searchTerm && searchableFields && searchableFields.length > 0) {
             const searchConditions: Record<string, unknown>[] = searchableFields.map((field) => {
-                if (field.includes(".")) {
-
-                    const parts = field.split(".");
-
-                    if (parts.length === 2) {
-                        const [relation, nestedField] = parts
-
-                        const stringFilter: PrismaStringFilter = {
-                            contains: searchTerm,
-                            mode: "insensitive" as const
-                        }
-
-                        return {
-                            [relation]: {
-                                [nestedField]: stringFilter
-                            }
-                        }
-                    }
-                    else if (parts.length === 3) {
-
-                        const [relation, nestedRelation, nestedField] = parts;
-
-                        const stringFilter: PrismaStringFilter = {
-                            contains: searchTerm,
-                            mode: "insensitive" as const
-                        }
-
-                        return {
-                            [relation]: {
-                                some: {
-                                    [nestedRelation]: {
-                                        [nestedField]: stringFilter
-                                    }
-                                }
-                            }
-                        }
-
-
-
-                    }
-
-
-                }
-
                 const stringFilter: PrismaStringFilter = {
                     contains: searchTerm,
                     mode: 'insensitive' as const,
                 }
 
-                return {
-                    [field]: stringFilter
-                }
+                return this.buildPathCondition(field, stringFilter)
             })
 
             const whereConditions = this.query.where as PrismaWhereConditions
@@ -115,7 +69,7 @@ export class QueryBuilder<
     filter(): this {
 
         const { filterableFields } = this.config;
-        const excludedField = ['searchTerm', 'page', 'limit', 'sortBy', 'sortOrder', 'fields', 'include'];
+        const excludedField = ['searchTerm', 'page', 'limit', 'sortBy', 'sortOrder', 'fields', 'include', 'includes'];
 
         const filterParams: Record<string, unknown> = {};
 
@@ -135,82 +89,25 @@ export class QueryBuilder<
                 return;
             }
 
-            const isAllowedField = !filterableFields || filterableFields.length === 0 || filterableFields.includes(key);
+            const field = this.config.fieldAliases?.[key] ?? key;
+            const isAllowedField = !filterableFields
+                || filterableFields.length === 0
+                || filterableFields.includes(key)
+                || filterableFields.includes(field);
 
 
-            // doctorFilterableFields = ['specialties.specialty.title', 'appointmentFee']
-            // /doctors?appointmentFee[lt]=100&appointmentFee[gt]=50 => { appointmentFee: { lt: '100', gt: '50' } }
-
-            // /doctors?user.name=John => { user: { name: 'John' } }
-            if (key.includes(".")) {
-                const parts = key.split(".");
-
-                if (filterableFields && !filterableFields.includes(key)) {
+            // /doctors?user.name=John => { user: { name: 'John' } } from here
+            if (field.includes(".")) {
+                if (!isAllowedField) {
                     return;
                 }
 
-
-
-                if (parts.length === 2) {
-                    const [relation, nestedField] = parts;
-
-                    if (!queryWhere[relation]) {
-                        queryWhere[relation] = {};
-                        countQueryWhere[relation] = {};
-                    }
-
-
-                    const queryRelation = queryWhere[relation] as Record<string, unknown>;
-                    const countRelation = countQueryWhere[relation] as Record<string, unknown>;
-
-
-
-                    queryRelation[nestedField] = this.parseFilterValue(value);
-                    countRelation[nestedField] = this.parseFilterValue(value);
-                    return;
-                }
-                else if (parts.length === 3) {
-                    const [relation, nestedRelation, nestedField] = parts;
-
-                    if (!queryWhere[relation]) {
-                        queryWhere[relation] = {
-                            some: {}
-                        };
-                        countQueryWhere[relation] = {
-                            some: {}
-                        };
-                    }
-
-                    const queryRelation = queryWhere[relation] as Record<string, unknown>;
-                    const countRelation = countQueryWhere[relation] as Record<string, unknown>;
-
-                    if (!queryRelation.some) {
-                        queryRelation.some = {};
-                    }
-                    if (!countRelation.some) {
-                        countRelation.some = {};
-                    }
-
-                    const querySome = queryRelation.some as Record<string, unknown>;
-                    const countSome = countRelation.some as Record<string, unknown>;
-
-                    if (!querySome[nestedRelation]) {
-                        querySome[nestedRelation] = {};
-                    }
-
-                    if (!countSome[nestedRelation]) {
-                        countSome[nestedRelation] = {};
-                    }
-
-                    const queryNestedRelation = querySome[nestedRelation] as Record<string, unknown>;
-                    const countNestedRelation = countSome[nestedRelation] as Record<string, unknown>;
-
-                    queryNestedRelation[nestedField] = this.parseFilterValue(value);
-                    countNestedRelation[nestedField] = this.parseFilterValue(value);
-
-                    return;
-                }
-
+                const parsedValue = typeof value === 'object' && value !== null && !Array.isArray(value)
+                    ? this.parseRangeFilter(value as Record<string, string | number>)
+                    : this.parseFilterValue(value);
+                this.assignPathCondition(queryWhere, field, parsedValue);
+                this.assignPathCondition(countQueryWhere, field, parsedValue);
+                return;
             }
             if (!isAllowedField) {
                 return;
@@ -251,15 +148,16 @@ export class QueryBuilder<
 
     sort(): this {
         const sortBy = this.queryParams.sortBy || 'createdAt';
+        const sortField = this.config.fieldAliases?.[sortBy] ?? sortBy;
         const sortOrder = this.queryParams.sortOrder === 'asc' ? 'asc' : 'desc';
 
-        this.sortBy = sortBy;
-        this.sortOrder = sortOrder;
+        // this.sortBy = sortBy;
+        // this.sortOrder = sortOrder;
 
         // /doctors?sortBy=user.name&sortOrder=asc => orderBy: { user: { name: 'asc' } }
 
-        if (sortBy.includes(".")) {
-            const parts = sortBy.split(".");
+        if (sortField.includes(".")) {
+            const parts = sortField.split(".");
 
             if (parts.length === 2) {
                 const [relation, nestedField] = parts;
@@ -281,12 +179,12 @@ export class QueryBuilder<
                 }
             } else {
                 this.query.orderBy = {
-                    [sortBy]: sortOrder
+                    [sortField]: sortOrder
                 }
             }
         } else {
             this.query.orderBy = {
-                [sortBy]: sortOrder
+                [sortField]: sortOrder
             }
         }
         return this;
@@ -299,14 +197,15 @@ export class QueryBuilder<
 
         if (fieldsParam && typeof fieldsParam === 'string') {
 
-            const fieldsArray = fieldsParam?.split(",").map(field => field.trim())
+            const fieldsArray = fieldsParam.split(",").map(field => field.trim())
             this.selectFields = {}
 
 
             fieldsArray?.forEach((field) => {
 
                 if (this.selectFields) {
-                    this.selectFields[field] = true;
+                    const selectedField = this.config.fieldAliases?.[field] ?? field;
+                    this.assignSelectionPath(this.selectFields, selectedField);
                 }
             })
 
@@ -322,59 +221,17 @@ export class QueryBuilder<
 
     include(relation: TInclude): this {
 
+        // if fields method is, include method will be ignored to prevent conflict between select and include
+
         if (this.selectFields) {
             return this
         }
 
-        // if fields method is, include method will be ignored to prevent conflict between select and include
 
         this.query.include = {
             ...(this.query.include as Record<string, unknown>), ...(relation as Record<string, unknown>)
 
         };
-
-
-        return this;
-    }
-
-    dynamicInclude(
-        includeConfig: Record<string, unknown>,
-        defaultInclude?: string[]
-    ): this {
-
-        if (this.selectFields) {
-            return this;
-        }
-
-        const result: Record<string, unknown> = {}
-
-        defaultInclude?.forEach((field) => {
-            if (includeConfig[field]) {
-                result[field] = includeConfig[field];
-            }
-
-
-        })
-
-        const includeParam = this.queryParams.include as string | undefined;
-
-        if (includeParam && typeof includeParam === 'string') {
-
-            const requestedRelations = includeParam.split(",").map(relation => relation.trim())
-
-            requestedRelations.forEach((relation) => {
-
-                if (includeConfig[relation]) {
-
-                    result[relation] = includeConfig[relation]
-                }
-            })
-
-
-        }
-
-
-        this.query.include = { ...(this.query.include as Record<string, unknown>), ...result };
 
 
         return this;
@@ -391,8 +248,8 @@ export class QueryBuilder<
 
     async execute(): Promise<IQueryResult<T>> {
         const [total, data] = await Promise.all([
-            this.model.count(this.countQuery as Parameters<typeof this.model.count>[0]),
-            this.model.findMany(this.query as Parameters<typeof this.model.findMany>[0])
+            this.model.count(this.countQuery as PrismaCountArgs),
+            this.model.findMany(this.query as PrismaFindManyArgs)
         ])
 
         const totalPages = Math.ceil(total / this.limit);
@@ -417,22 +274,96 @@ export class QueryBuilder<
         return await this.model.count(this.countQuery as Parameters<typeof this.model.count>[0]);
     }
 
-    private deepMerge(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
-
-        const result = { ...target };
+    private deepMerge(
+        target: Record<string, unknown>,
+        source: Record<string, unknown>
+    ): Record<string, unknown> {
 
         for (const key in source) {
-            if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
-                if (result[key] && typeof result[key] === 'object' && !Array.isArray(result[key])) {
-                    result[key] = this.deepMerge(result[key] as Record<string, unknown>, source[key] as Record<string, unknown>);
+
+            if ( source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+
+                if ( target[key] && typeof target[key] === 'object' && !Array.isArray(target[key])) {
+
+                    this.deepMerge(target[key] as Record<string, unknown>,source[key] as Record<string, unknown>);
+
                 } else {
-                    result[key] = source[key];
+                    target[key] = source[key];
                 }
+
             } else {
-                result[key] = source[key];
+                target[key] = source[key];
             }
         }
-        return result;
+
+        return target;
+    }
+
+    private buildPathCondition(path: string, value: unknown): Record<string, unknown> {
+        const parts = path.split(".");
+        let condition: unknown = value;
+
+        for (let index = parts.length - 1; index >= 0; index--) {
+
+            const relationPath = parts.slice(0, index + 1).join(".");
+
+            if (index < parts.length - 1 && this.config.arrayRelationPaths?.includes(relationPath)) {
+                condition = { some: condition };
+            }
+
+            condition = { [parts[index]]: condition };
+        }
+
+        return condition as Record<string, unknown>;
+    }
+
+    private assignPathCondition(target: Record<string, unknown>, path: string, value: unknown): void {
+        const parts = path.split(".");
+        let current = target;
+
+        parts.forEach((part, index) => {
+            const relationPath = parts.slice(0, index + 1).join(".");
+            const isLastPart = index === parts.length - 1;
+
+            if (isLastPart) {
+                current[part] = value;
+                return;
+            }
+
+            const existing = current[part];
+            const relation = existing && typeof existing === "object"
+                ? existing as Record<string, unknown>
+                : {};
+            current[part] = relation;
+
+            if (this.config.arrayRelationPaths?.includes(relationPath)) {
+                const some = relation.some && typeof relation.some === "object"
+                    ? relation.some as Record<string, unknown>
+                    : {};
+                relation.some = some;
+                current = some;
+            } else {
+                current = relation;
+            }
+        });
+    }
+
+    private assignSelectionPath(target: Record<string, unknown>, path: string): void {
+        const parts = path.split(".");
+        let current = target;
+
+        parts.forEach((part, index) => {
+            if (index === parts.length - 1) {
+                current[part] = true;
+                return;
+            }
+
+            const relation = current[part] && typeof current[part] === "object" ? current[part] as Record<string, unknown> : {};
+            const select = relation.select && typeof relation.select === "object" ? relation.select as Record<string, unknown> : {};
+            relation.select = select;
+            current[part] = relation;
+            current = select;
+        });
     }
 
     private parseFilterValue(value: unknown): unknown {

@@ -6,7 +6,6 @@ model User {
   role               Role       @default(PATIENT)
   status             UserStatus @default(ACTIVE)
   needPasswordChange Boolean    @default(false)
-  isDeleted          Boolean    @default(false)
   deletedAt          DateTime?
   image              String?
   createdAt          DateTime   @default(now())

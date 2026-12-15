@@ -37,10 +37,8 @@ const registerPatient = async (payload: IRegisterPatientPayload) => {
             const patientTx = await tx.patient.create({
                 data: {
                     userId: data.user.id,
-                    name: payload.name,
-                    email: payload.email
-
-                }
+                },
+                include: { user: true },
             })
 
             return patientTx
@@ -52,7 +50,7 @@ const registerPatient = async (payload: IRegisterPatientPayload) => {
             name: data.user.name,
             email: data.user.email,
             status: data.user.status,
-            isDeleted: data.user.isDeleted,
+            isDeleted: Boolean(data.user.deletedAt),
             emailVerified: data.user.emailVerified
         })
 
@@ -62,13 +60,17 @@ const registerPatient = async (payload: IRegisterPatientPayload) => {
             name: data.user.name,
             email: data.user.email,
             status: data.user.status,
-            isDeleted: data.user.isDeleted,
+            isDeleted: Boolean(data.user.deletedAt),
             emailVerified: data.user.emailVerified
         })
 
 
         return {
             ...data,
+            user: {
+                ...data.user,
+                isDeleted: Boolean(data.user.deletedAt),
+            },
             accessToken,
             refreshToken,
             patient
@@ -108,7 +110,7 @@ const loginUser = async (payload: ILoginUserPayload) => {
         throw new AppError(status.FORBIDDEN, "User is blocked")
     }
 
-    if (data.user.status === UserStatus.DELETED) {
+    if (data.user.deletedAt || data.user.status === UserStatus.DELETED) {
         throw new AppError(status.NOT_FOUND, "User is deleted")
 
     }
@@ -121,7 +123,7 @@ const loginUser = async (payload: ILoginUserPayload) => {
         name: data.user.name,
         email: data.user.email,
         status: data.user.status,
-        isdeleted: data.user.isDeleted,
+        isDeleted: Boolean(data.user.deletedAt),
         emailVerified: data.user.emailVerified
     })
 
@@ -131,7 +133,7 @@ const loginUser = async (payload: ILoginUserPayload) => {
         name: data.user.name,
         email: data.user.email,
         status: data.user.status,
-        isdeleted: data.user.isDeleted,
+        isDeleted: Boolean(data.user.deletedAt),
         emailVerified: data.user.emailVerified
     })
 
@@ -139,6 +141,10 @@ const loginUser = async (payload: ILoginUserPayload) => {
 
     return {
         ...data,
+        user: {
+            ...data.user,
+            isDeleted: Boolean(data.user.deletedAt),
+        },
         accessToken,
         refreshToken
     }
@@ -153,6 +159,7 @@ const getMe = async (user: IRequestUser) => {
         include: {
             patient: {
                 include: {
+                    user: true,
                     appointments: true,
                     reviews: true,
                     prescriptions: true,
@@ -162,13 +169,18 @@ const getMe = async (user: IRequestUser) => {
             },
             doctor: {
                 include: {
+                    user: true,
                     specialties: true,
                     appointments: true,
                     reviews: true,
                     prescriptions: true
                 }
             },
-            admin: true
+            admin: {
+                include: {
+                    user: true,
+                },
+            }
         }
     })
 
@@ -186,10 +198,19 @@ const getNewToken = async (refreshToken: string, sessionToken: string) => {
     const isSessionTokenExists = await prisma.session.findUnique({
         where: {
             token: sessionToken
-        }
+        },
+        include: {
+            user: {
+                select: { deletedAt: true, status: true },
+            },
+        },
     })
 
     if (!isSessionTokenExists) {
+        throw new AppError(status.UNAUTHORIZED, "invalid session token")
+    }
+
+    if (isSessionTokenExists.user.deletedAt || isSessionTokenExists.user.status === UserStatus.DELETED) {
         throw new AppError(status.UNAUTHORIZED, "invalid session token")
     }
 
@@ -207,7 +228,7 @@ const getNewToken = async (refreshToken: string, sessionToken: string) => {
         name: data.name,
         email: data.email,
         status: data.status,
-        isdeleted: data.isDeleted,
+        isDeleted: Boolean(data.deletedAt) || data.isDeleted === true,
         emailVerified: data.emailVerified
     })
 
@@ -217,7 +238,7 @@ const getNewToken = async (refreshToken: string, sessionToken: string) => {
         name: data.name,
         email: data.email,
         status: data.status,
-        isDeleted: data.isDeleted,
+        isDeleted: Boolean(data.deletedAt) || data.isDeleted === true,
         emailVerified: data.emailVerified
     })
 
@@ -248,6 +269,10 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
     })
 
     if (!session) {
+        throw new AppError(status.UNAUTHORIZED, "invalid session token")
+    }
+
+    if (session.user.deletedAt || session.user.status === UserStatus.DELETED) {
         throw new AppError(status.UNAUTHORIZED, "invalid session token")
     }
 
@@ -284,7 +309,7 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
         name: session.user.name,
         email: session.user.email,
         status: session.user.status,
-        isdeleted: session.user.isDeleted,
+        isDeleted: Boolean(session.user.deletedAt),
         emailVerified: session.user.emailVerified
     })
 
@@ -294,7 +319,7 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
         name: session.user.name,
         email: session.user.email,
         status: session.user.status,
-        isdeleted: session.user.isDeleted,
+        isDeleted: Boolean(session.user.deletedAt),
         emailVerified: session.user.emailVerified
     })
 
@@ -362,7 +387,7 @@ const forgetPassword = async (email:string) => {
         throw new AppError(status.BAD_REQUEST,"email not verified")
     }
 
-    if (isUserExists.isDeleted || isUserExists.status === UserStatus.DELETED) {
+    if (isUserExists.deletedAt || isUserExists.status === UserStatus.DELETED) {
 
         throw new AppError(status.NOT_FOUND,"user not found")
     }
@@ -395,7 +420,7 @@ const resetPassword = async (email:string,otp:string,newPassword:string) => {
         throw new AppError(status.BAD_REQUEST,"email not verified")
     }
 
-    if (isUserExists.isDeleted || isUserExists.status === UserStatus.DELETED) {
+    if (isUserExists.deletedAt || isUserExists.status === UserStatus.DELETED) {
 
         throw new AppError(status.NOT_FOUND,"user not found")
     }
@@ -442,8 +467,6 @@ const googleLoginSuccess = async (session:Record<string,any>) => {
         await prisma.patient.create({
             data:{
                 userId:session.user.id,
-                name:session.user.name,
-                email:session.user.email
             }
         })
     }

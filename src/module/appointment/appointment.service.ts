@@ -15,19 +15,19 @@ const bookAppointment = async (payload: IBookAppointmentPayload, user: IRequestU
 
     const patientData = await prisma.patient.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     })
 
     const doctorData = await prisma.doctor.findFirstOrThrow({
         where: {
             id: payload.doctorId,
-            isDeleted: false,
             user: {
-                isDeleted: false,
+                deletedAt: null,
                 status: UserStatus.ACTIVE
             }
-        }
+        },
+        include: { user: true },
     })
 
     const scheduleData = await prisma.schedule.findUniqueOrThrow({
@@ -89,7 +89,7 @@ const bookAppointment = async (payload: IBookAppointmentPayload, user: IRequestU
                     price_data: {
                         currency: "bdt",
                         product_data: {
-                            name: `appointment with ${doctorData.name}`
+                            name: `appointment with ${doctorData.user.name}`
                         },
                         unit_amount: doctorData.appointmentFee * 100
                     },
@@ -126,13 +126,13 @@ const getMyAppointments = async (user: IRequestUser) => {
     //user can be patient or doctor, so we need to check both
     const patientData = await prisma.patient.findUnique({
         where: {
-            email: user?.email
+            userId: user.userId
         }
     });
 
     const doctorData = await prisma.doctor.findUnique({
         where: {
-            email: user?.email
+            userId: user.userId
         }
     });
 
@@ -145,7 +145,7 @@ const getMyAppointments = async (user: IRequestUser) => {
                 patientId: patientData.id
             },
             include: {
-                doctor: true,
+                doctor: { include: { user: true } },
                 schedule: true
             }
         });
@@ -155,7 +155,7 @@ const getMyAppointments = async (user: IRequestUser) => {
                 doctorId: doctorData.id
             },
             include: {
-                patient: true,
+                patient: { include: { user: true } },
                 schedule: true
             }
         });
@@ -173,13 +173,13 @@ const changeAppointmentStatus = async (appointmentId: string, appointmentStatus:
             id: appointmentId
         },
         include: {
-            doctor: true
+            doctor: { include: { user: true } }
         }
     });
 
     let patientId: string | undefined;
     if (user?.role === Role.DOCTOR) {
-        if (user.email !== appointmentData.doctor.email) {
+        if (user.email !== appointmentData.doctor.user.email) {
             throw new AppError(status.FORBIDDEN, "This is not your appointment");
         }
 
@@ -196,7 +196,7 @@ const changeAppointmentStatus = async (appointmentId: string, appointmentStatus:
     } else if (user?.role === Role.PATIENT) {
         const patientData = await prisma.patient.findUniqueOrThrow({
             where: {
-                email: user.email
+                userId: user.userId
             }
         });
 
@@ -281,13 +281,13 @@ const getMySingleAppointment = async (appointmentId: string, user: IRequestUser)
 
     const patientData = await prisma.patient.findUnique({
         where: {
-            email: user?.email
+            userId: user.userId
         }
     });
 
     const doctorData = await prisma.doctor.findUnique({
         where: {
-            email: user?.email
+            userId: user.userId
         }
     });
 
@@ -300,7 +300,7 @@ const getMySingleAppointment = async (appointmentId: string, user: IRequestUser)
                 patientId: patientData.id
             },
             include: {
-                doctor: true,
+                doctor: { include: { user: true } },
                 schedule: true
             }
         });
@@ -311,7 +311,7 @@ const getMySingleAppointment = async (appointmentId: string, user: IRequestUser)
                 doctorId: doctorData.id
             },
             include: {
-                patient: true,
+                patient: { include: { user: true } },
                 schedule: true
             }
         });
@@ -328,8 +328,8 @@ const getMySingleAppointment = async (appointmentId: string, user: IRequestUser)
 const getAllAppointments = async () => {
     const appointments = await prisma.appointment.findMany({
         include: {
-            doctor: true,
-            patient: true,
+            doctor: { include: { user: true } },
+            patient: { include: { user: true } },
             schedule: true
         }
     });
@@ -339,16 +339,15 @@ const getAllAppointments = async () => {
 const bookAppointmentWithPayLater = async (payload: IBookAppointmentPayload, user: IRequestUser) => {
     const patientData = await prisma.patient.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         }
     })
 
     const doctorData = await prisma.doctor.findFirstOrThrow({
         where: {
             id: payload.doctorId,
-            isDeleted: false,
             user: {
-                isDeleted: false,
+                deletedAt: null,
                 status: UserStatus.ACTIVE
             }
         }
@@ -418,7 +417,7 @@ const bookAppointmentWithPayLater = async (payload: IBookAppointmentPayload, use
 const initiatePayment = async (appointmentId: string, user: IRequestUser) => {
     const patientData = await prisma.patient.findUniqueOrThrow({
         where: {
-            email: user.email,
+            userId: user.userId,
         }
     });
 
@@ -428,7 +427,7 @@ const initiatePayment = async (appointmentId: string, user: IRequestUser) => {
             patientId: patientData.id,
         },
         include: {
-            doctor: true,
+            doctor: { include: { user: true } },
             payment: true,
         }
     });
@@ -457,7 +456,7 @@ const initiatePayment = async (appointmentId: string, user: IRequestUser) => {
                 price_data: {
                     currency: "bdt",
                     product_data: {
-                        name: `Appointment with Dr. ${appointmentData.doctor.name}`,
+                        name: `Appointment with Dr. ${appointmentData.doctor.user.name}`,
                     },
                     unit_amount: appointmentData.doctor.appointmentFee * 100,
                 },

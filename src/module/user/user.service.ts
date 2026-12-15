@@ -50,7 +50,7 @@ const createDoctor = async (payload:ICreateDoctorPayload) => {
     try {
 
       const doctor = await prisma.$transaction(async (tx) => {
-            const { profilePhoto, ...doctorProfileData } = payload.doctor;
+            const { profilePhoto } = payload.doctor;
 
             if (profilePhoto) {
                 await tx.user.update({
@@ -62,7 +62,15 @@ const createDoctor = async (payload:ICreateDoctorPayload) => {
             const doctorData = await tx.doctor.create({
                 data:{
                     userId:userData.user.id,
-                    ...doctorProfileData
+                    contactNumber: payload.doctor.contactNumber,
+                    address: payload.doctor.address,
+                    registrationNumber: payload.doctor.registrationNumber,
+                    experience: payload.doctor.experience,
+                    gender: payload.doctor.gender,
+                    appointmentFee: payload.doctor.appointmentFee,
+                    qualification: payload.doctor.qualification,
+                    currentWorkingPlace: payload.doctor.currentWorkingPlace,
+                    designation: payload.doctor.designation,
                 }
 
             })
@@ -85,9 +93,6 @@ const createDoctor = async (payload:ICreateDoctorPayload) => {
                 select:{
                     id:true,
                     userId:true,
-                    name:true,
-                    email:true,
-                    profilePhoto:true,
                     contactNumber:true,
                     address:true,
                     registrationNumber:true,
@@ -108,7 +113,6 @@ const createDoctor = async (payload:ICreateDoctorPayload) => {
                             status:true,
                             emailVerified:true,
                             image:true,
-                            isDeleted:true,
                             deletedAt:true,
                             createdAt:true,
                             updatedAt:true
@@ -188,7 +192,6 @@ const updateMyProfile = async (
         });
 
         const profileData = {
-            name: payload.name,
             ...(payload.contactNumber !== undefined ? { contactNumber: payload.contactNumber } : {}),
             ...(payload.address !== undefined ? { address: payload.address } : {}),
         };

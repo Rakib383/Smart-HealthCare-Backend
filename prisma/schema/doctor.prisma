@@ -1,13 +1,8 @@
 model Doctor {
   id String @id @default(uuid(7))
 
-  name          String
-  email         String    @unique
-  profilePhoto  String?
   contactNumber String?
   address       String?
-  isDeleted     Boolean   @default(false)
-  deletedAt     DateTime?
 
   registrationNumber  String @unique
   experience          Int    @default(0)
@@ -32,7 +27,5 @@ model Doctor {
   reviews         Review[]
   doctorSchedules DoctorSchedules[]
 
-  @@index([email], name: "idx_doctor_email")
-  @@index([isDeleted], name: "idx_doctor_isDeleted")
   @@map("doctor")
 }

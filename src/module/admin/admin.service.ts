@@ -32,7 +32,8 @@ const updateAdmin = async (id: string, payload: IUpdateAdminPayload) => {
     const isAdminExist = await prisma.admin.findUnique({
         where: {
             id,
-        }
+        },
+        select: { userId: true },
     })
 
     if (!isAdminExist) {
@@ -41,26 +42,32 @@ const updateAdmin = async (id: string, payload: IUpdateAdminPayload) => {
 
     const { admin } = payload;
 
-    const { profilePhoto, ...adminData } = admin ?? {};
+    const { name, profilePhoto, ...adminData } = admin ?? {};
 
     return prisma.$transaction(async (tx) => {
-        const updatedAdmin = await tx.admin.update({
+        await tx.admin.update({
             where: { id },
             data: adminData,
         });
 
-        if (profilePhoto !== undefined) {
+        if (name !== undefined || profilePhoto !== undefined) {
             await tx.user.update({
                 where: { id: isAdminExist.userId },
-                data: { image: profilePhoto },
+                data: {
+                    ...(name !== undefined ? { name } : {}),
+                    ...(profilePhoto !== undefined ? { image: profilePhoto } : {}),
+                },
             });
         }
 
-        return updatedAdmin;
+        return tx.admin.findUniqueOrThrow({
+            where: { id },
+            include: { user: true },
+        });
     });
 }
 
-//soft delete admin user by setting isDeleted to true and also delete the user session and account
+// Soft-delete the user and revoke their sessions and accounts.
 const deleteAdmin = async (id: string, user: IRequestUser) => {
 
 
@@ -84,18 +91,9 @@ const deleteAdmin = async (id: string, user: IRequestUser) => {
     }
 
     const result = await prisma.$transaction(async (tx) => {
-        await tx.admin.update({
-            where: { id },
-            data: {
-                isDeleted: true,
-                deletedAt: new Date(),
-            },
-        })
-
         await tx.user.update({
             where: { id: isAdminExist.userId },
             data: {
-                isDeleted: true,
                 deletedAt: new Date(),
                 status: UserStatus.DELETED // Optional: you may also want to block the user
             },
@@ -109,7 +107,10 @@ const deleteAdmin = async (id: string, user: IRequestUser) => {
             where: { userId: isAdminExist.userId }
         })
 
-        const admin = await getAdminById(id);
+        const admin = await tx.admin.findUniqueOrThrow({
+            where: { id },
+            include: { user: true },
+        });
 
         return admin;
     }
@@ -121,9 +122,7 @@ const deleteAdmin = async (id: string, user: IRequestUser) => {
 const changeUserStatus = async (user: IRequestUser, payload: IChangeUserStatusPayload) => {
 
     const isAdminExist = await prisma.admin.findUniqueOrThrow({
-        where:{
-            email:user.email
-        },
+        where: { userId: user.userId },
         include:{
             user:true
         }
@@ -174,7 +173,7 @@ const changeUserRole = async (user:IRequestUser,payload:IChangeUserRolePayload) 
 
     const isSuperAdminExists = await prisma.admin.findFirstOrThrow({
         where:{
-            email:user.email,
+            userId:user.userId,
             user:{
                 role:Role.SUPER_ADMIN
             }

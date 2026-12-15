@@ -4,8 +4,8 @@ export const doctorScheduleSearchableFields = [
     'id',
     'doctorId',
     'scheduleId',
-    'doctor.name',
-    'doctor.email',
+    'doctor.user.name',
+    'doctor.user.email',
 ]
 
 export const doctorScheduleFilterableFields = [

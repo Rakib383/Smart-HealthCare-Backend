@@ -45,6 +45,7 @@ export interface IQueryParams {
     sortBy?:string;
     sortOrder?:'asc'|'desc';
     fields?:string;
+    include?:string;
     includes?:string;
     [key:string]:string|undefined
 }
@@ -53,6 +54,8 @@ export interface IQueryParams {
 export interface IQueryConfig {
     searchableFields?:string[];
     filterableFields?:string[];
+    arrayRelationPaths?:string[];
+    fieldAliases?:Record<string,string>;
 }
 
 export interface PrismaStringFilter {

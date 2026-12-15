@@ -78,8 +78,9 @@ export class IndexingService {
         try {
 
             const doctors = await prisma.doctor.findMany({
-                where: { isDeleted: false },
+                where: { user: { deletedAt: null } },
                 include: {
+                    user: true,
                     specialties: {
                         include: {
                             specialty: true
@@ -102,7 +103,7 @@ export class IndexingService {
                     ? `${doctor.averageRating}/5`
                     : "N/A (not available yet)"
 
-                const content = `Doctor Name: ${doctor.name}
+                const content = `Doctor Name: ${doctor.user.name}
                 Experience:${doctor.experience} years
                 Qualification:${doctor.qualification} 
                 Designation:${doctor.designation} 
@@ -115,7 +116,7 @@ export class IndexingService {
 
                 const metadata = {
                     doctorId: doctor.id,
-                    name: doctor.name,
+                    name: doctor.user.name,
                     specialties: doctor.specialties.map((ds) => ds.specialty.title),
                     averageRating: doctor.reviews.length > 0 ? doctor.averageRating : null,
                     experience: doctor.experience
@@ -128,7 +129,7 @@ export class IndexingService {
                     "DOCTOR",
                     doctor.id,
                     content,
-                    doctor.name,
+                    doctor.user.name,
                     metadata
                 )
 

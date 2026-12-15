@@ -16,8 +16,9 @@ import { QueryBuilder } from "../../utils/QueryBuilder";
 const givePrescription = async (user: IRequestUser, payload: ICreatePrescriptionPayload) => {
     const doctorData = await prisma.doctor.findUniqueOrThrow({
         where: {
-            email: user?.email
+            userId: user.userId
         },
+        include: { user: true },
     });
 
     const appointmentData = await prisma.appointment.findUniqueOrThrow({
@@ -25,10 +26,11 @@ const givePrescription = async (user: IRequestUser, payload: ICreatePrescription
             id: payload.appointmentId
         },
         include: {
-            patient: true,
+            patient: { include: { user: true } },
             doctor: {
                 include: {
-                    specialties: true
+                    user: true,
+                    specialties: true,
                 }
             },
             schedule: {
@@ -68,13 +70,13 @@ const givePrescription = async (user: IRequestUser, payload: ICreatePrescription
         });
 
         const pdfBuffer = await generatePrescriptionPDF({
-            doctorName: doctorData.name,
-            patientName: appointmentData.patient.name,
+            doctorName: doctorData.user.name,
+            patientName: appointmentData.patient.user.name,
             appointmentDate: appointmentData.schedule.startDateTime,
             instructions: payload.instructions,
             followUpDate,
-            doctorEmail: doctorData.email,
-            patientEmail: appointmentData.patient.email,
+            doctorEmail: doctorData.user.email,
+            patientEmail: appointmentData.patient.user.email,
             prescriptionId: result.id,
             createdAt: new Date(),
         });
@@ -97,12 +99,12 @@ const givePrescription = async (user: IRequestUser, payload: ICreatePrescription
             const doctor = appointmentData.doctor;
 
             await sendEmail({
-                to: patient.email,
-                subject: `You have received a new prescription from Dr. ${doctor.name}`,
+                to: patient.user.email,
+                subject: `You have received a new prescription from Dr. ${doctor.user.name}`,
                 templateName: "prescription",
                 templateData: {
-                    doctorName: doctor.name,
-                    patientName: patient.name,
+                    doctorName: doctor.user.name,
+                    patientName: patient.user.name,
                     specialization: doctor.specialties.map((s: any) => s.title).join(", "),
                     appointmentDate: new Date(appointmentData.schedule.startDateTime).toLocaleString(),
                     issuedDate: new Date().toLocaleDateString(),
@@ -148,12 +150,12 @@ const myPrescriptions = async (user: IRequestUser) => {
         const prescriptions = await prisma.prescription.findMany({
             where: {
                 doctor: {
-                    email: user?.email
+                    user: { email: user.email }
                 }
             },
             include: {
-                patient: true,
-                doctor: true,
+                patient: { include: { user: true } },
+                doctor: { include: { user: true } },
                 appointment: {
                     include: {
                         schedule: true
@@ -168,12 +170,12 @@ const myPrescriptions = async (user: IRequestUser) => {
         const prescriptions = await prisma.prescription.findMany({
             where: {
                 patient: {
-                    email: user?.email
+                    user: { email: user.email }
                 }
             },
             include: {
-                patient: true,
-                doctor: true,
+                patient: { include: { user: true } },
+                doctor: { include: { user: true } },
                 appointment: {
                     include: {
                         schedule: true
@@ -197,10 +199,10 @@ const getAllPrescriptions = async (query: IQueryParams) => {
             "id",
             "appointmentId",
             "instructions",
-            "patient.name",
-            "patient.email",
-            "doctor.name",
-            "doctor.email",
+            "patient.user.name",
+            "patient.user.email",
+            "doctor.user.name",
+            "doctor.user.email",
         ],
         filterableFields: ["id", "appointmentId", "patientId", "doctorId"],
     });
@@ -210,8 +212,8 @@ const getAllPrescriptions = async (query: IQueryParams) => {
         .filter()
         .paginate()
         .include({
-            patient: true,
-            doctor: true,
+            patient: { include: { user: true } },
+            doctor: { include: { user: true } },
             appointment: {
                 include: {
                     schedule: true,
@@ -240,8 +242,8 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
             id: prescriptionId
         },
         include: {
-            doctor: true,
-            patient: true,
+            doctor: { include: { user: true } },
+            patient: { include: { user: true } },
             appointment: {
                 include: {
                     schedule: true
@@ -251,7 +253,7 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
     });
 
     // Verify the user is the doctor for this prescription
-    if (!(user?.email === prescriptionData.doctor.email)) {
+    if (!(user?.email === prescriptionData.doctor.user.email)) {
         throw new AppError(status.BAD_REQUEST, "This is not your prescription!")
     }
 
@@ -263,10 +265,10 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
 
     // Step 1: Generate new PDF with updated data
     const pdfBuffer = await generatePrescriptionPDF({
-        doctorName: prescriptionData.doctor.name,
-        doctorEmail: prescriptionData.doctor.email,
-        patientName: prescriptionData.patient.name,
-        patientEmail: prescriptionData.patient.email,
+        doctorName: prescriptionData.doctor.user.name,
+        doctorEmail: prescriptionData.doctor.user.email,
+        patientName: prescriptionData.patient.user.name,
+        patientEmail: prescriptionData.patient.user.email,
         appointmentDate: prescriptionData.appointment.schedule.startDateTime,
         instructions: updatedInstructions,
         followUpDate: updatedFollowUpDate,
@@ -300,8 +302,8 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
             pdfUrl: newPdfUrl
         },
         include: {
-            patient: true,
-            doctor: true,
+            patient: { include: { user: true } },
+            doctor: { include: { user: true } },
             appointment: {
                 include: {
                     schedule: true
@@ -314,12 +316,12 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
     // Step 5: Send updated prescription email to patient
     try {
         await sendEmail({
-            to: result.patient.email,
-            subject: `Your Prescription has been Updated by ${result.doctor.name}`,
+            to: result.patient.user.email,
+            subject: `Your Prescription has been Updated by ${result.doctor.user.name}`,
             templateName: "prescription",
             templateData: {
-                patientName: result.patient.name,
-                doctorName: result.doctor.name,
+                patientName: result.patient.user.name,
+                doctorName: result.doctor.user.name,
                 specialization: "Healthcare Provider",
                 prescriptionId: result.id,
                 appointmentDate: new Date(result.appointment.schedule.startDateTime).toLocaleString(),
@@ -362,12 +364,12 @@ const deletePrescription = async (user: IRequestUser, prescriptionId: string): P
             id: prescriptionId
         },
         include: {
-            doctor: true
+            doctor: { include: { user: true } }
         }
     });
 
     // Verify the user is the doctor for this prescription
-    if (!(user?.email === prescriptionData.doctor.email)) {
+    if (!(user?.email === prescriptionData.doctor.user.email)) {
         throw new AppError(status.BAD_REQUEST, "This is not your prescription!")
     }
 

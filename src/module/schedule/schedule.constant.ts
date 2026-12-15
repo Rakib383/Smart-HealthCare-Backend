@@ -16,8 +16,8 @@ export const scheduleSearchableFields = [
 export const scheduleIncludeConfig: Partial<Record<keyof Prisma.ScheduleInclude, Prisma.ScheduleInclude[keyof Prisma.ScheduleInclude]>> = {
     appointments: {
         include: {
-            doctor: true,
-            patient: true,
+            doctor: { include: { user: true } },
+            patient: { include: { user: true } },
             payment: true,
             prescription: true,
             review: true,

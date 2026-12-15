@@ -45,16 +45,13 @@ export const seedSuperAdmin = async () => {
              await tx.admin.create({
                 data:{
                     userId:superAdminUser.user.id,
-                    name:"Super Admin",
-                    email:envVars.SUPER_ADMIN_EMAIL,
-
                 }
             })
         })
 
         const superAdmin = await prisma.admin.findFirst({
             where:{
-                email:envVars.SUPER_ADMIN_EMAIL
+                userId:superAdminUser.user.id
             },
             include:{
                 user:true

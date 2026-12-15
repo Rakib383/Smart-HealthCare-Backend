@@ -15,8 +15,12 @@ const getAllPatients = async (query: IQueryParams) => {
         prisma.patient,
         query,
         {
-            searchableFields: ["name", "email"],
+            searchableFields: ["user.name", "user.email"],
             filterableFields: ["user.status"],
+            fieldAliases: {
+                name: "user.name",
+                email: "user.email",
+            },
         },
     );
 
@@ -24,8 +28,7 @@ const getAllPatients = async (query: IQueryParams) => {
         .search()
         .filter()
         .where({
-            isDeleted: false,
-            user: { isDeleted: false },
+            user: { deletedAt: null },
         })
         .include({ user: true })
         .paginate()
@@ -36,9 +39,10 @@ const getAllPatients = async (query: IQueryParams) => {
 const getMyHealthRecords = async (user: IRequestUser) => {
     return prisma.patient.findUniqueOrThrow({
         where: {
-            email: user.email
+            userId: user.userId
         },
         include: {
+            user: true,
             patientHealthData: true,
             medicalReports: {
                 orderBy: {
@@ -52,25 +56,17 @@ const getMyHealthRecords = async (user: IRequestUser) => {
 const deletePatient = async (id: string) => {
     const patient = await prisma.patient.findUnique({
         where: { id },
+        include: { user: true },
     });
 
-    if (!patient || patient.isDeleted) {
+    if (!patient || patient.user.deletedAt) {
         throw new AppError(status.NOT_FOUND, "Patient not found");
     }
 
     await prisma.$transaction(async (tx) => {
-        await tx.patient.update({
-            where: { id },
-            data: {
-                isDeleted: true,
-                deletedAt: new Date(),
-            },
-        });
-
         await tx.user.update({
             where: { id: patient.userId },
             data: {
-                isDeleted: true,
                 deletedAt: new Date(),
                 status: UserStatus.DELETED,
             },
@@ -89,7 +85,7 @@ const updateMyProfile = async (user:IRequestUser,payload:IUpdatePatientProfilePa
 
     const patientData = await prisma.patient.findUniqueOrThrow({
         where:{
-            email:user.email
+            userId:user.userId
         },
         include:{
             patientHealthData:true,
@@ -105,13 +101,16 @@ const updateMyProfile = async (user:IRequestUser,payload:IUpdatePatientProfilePa
                 where:{
                     id:patientData.id
                 },
-                data: patientInfo,
+                data: {
+                    contactNumber: patientInfo.contactNumber,
+                    address: patientInfo.address,
+                },
             })
 
             if(payload.patientInfo.name || profilePhoto) {
             
                 const userData = {
-                    name:payload.patientInfo.name ? payload.patientInfo.name: patientData.name,
+                    ...(payload.patientInfo.name ? { name: payload.patientInfo.name } : {}),
                     ...(profilePhoto ? { image: profilePhoto } : {}),
                 }
 

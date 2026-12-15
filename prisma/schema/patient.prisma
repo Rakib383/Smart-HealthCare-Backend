@@ -1,13 +1,8 @@
 model Patient {
   id String @id @default(uuid(7))
 
-  name          String
-  email         String    @unique
-  profilePhoto  String?
   contactNumber String?
   address       String?
-  isDeleted     Boolean   @default(false)
-  deletedAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -21,7 +16,5 @@ model Patient {
   reviews           Review[]
   patientHealthData PatientHealthData?
 
-  @@index([email], name: "idx_patient_email")
-  @@index([isDeleted], name: "idx_patient_isDeleted")
   @@map("patient")
 }
