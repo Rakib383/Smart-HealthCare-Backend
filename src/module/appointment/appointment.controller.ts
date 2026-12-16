@@ -3,6 +3,7 @@ import status from "http-status";
 import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
 import { AppointmentService } from "./appointment.service";
+import { AppointmentStatus } from "../../generated/prisma/enums";
 
 const bookAppointment = catchAsync(async (req: Request, res: Response) => {
     const payload = req.body;
@@ -29,10 +30,14 @@ const getMyAppointments = catchAsync(async (req: Request, res: Response) => {
 
 const changeAppointmentStatus = catchAsync(async (req: Request, res: Response) => {
     const appointmentId = req.params.id;
-    const payload = req.body;
+    const payload = req.body as { status: AppointmentStatus };
     const user = req.user;
 
-    const updatedAppointment = await AppointmentService.changeAppointmentStatus(appointmentId as string, payload, user);
+    const updatedAppointment = await AppointmentService.changeAppointmentStatus(
+        appointmentId as string,
+        payload.status,
+        user,
+    );
     sendResponse(res, {
         success: true,
         httpStatusCode: status.OK,

@@ -146,7 +146,9 @@ const getMyAppointments = async (user: IRequestUser) => {
             },
             include: {
                 doctor: { include: { user: true } },
-                schedule: true
+                schedule: true,
+                prescription: true,
+                review: true
             }
         });
     } else if (doctorData) {
@@ -173,9 +175,17 @@ const changeAppointmentStatus = async (appointmentId: string, appointmentStatus:
             id: appointmentId
         },
         include: {
-            doctor: { include: { user: true } }
+            doctor: { include: { user: true } },
+            schedule: true
         }
     });
+
+    if (appointmentStatus === AppointmentStatus.CANCELED) {
+        const startTime = new Date(appointmentData.schedule.startDateTime).getTime();
+        if (!Number.isNaN(startTime) && Date.now() >= startTime) {
+            throw new AppError(status.BAD_REQUEST, "This appointment can no longer be canceled after its start time");
+        }
+    }
 
     let patientId: string | undefined;
     if (user?.role === Role.DOCTOR) {
@@ -186,6 +196,7 @@ const changeAppointmentStatus = async (appointmentId: string, appointmentStatus:
         const isAllowedTransition =
             (appointmentData.status === AppointmentStatus.SCHEDULED
                 && (appointmentStatus === AppointmentStatus.INPROGRESS
+                    || appointmentStatus === AppointmentStatus.COMPLETED
                     || appointmentStatus === AppointmentStatus.CANCELED))
             || (appointmentData.status === AppointmentStatus.INPROGRESS
                 && appointmentStatus === AppointmentStatus.COMPLETED);

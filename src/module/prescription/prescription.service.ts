@@ -30,7 +30,11 @@ const givePrescription = async (user: IRequestUser, payload: ICreatePrescription
             doctor: {
                 include: {
                     user: true,
-                    specialties: true,
+                    specialties: {
+                        include: {
+                            specialty: true
+                        }
+                    },
                 }
             },
             schedule: {
@@ -105,7 +109,10 @@ const givePrescription = async (user: IRequestUser, payload: ICreatePrescription
                 templateData: {
                     doctorName: doctor.user.name,
                     patientName: patient.user.name,
-                    specialization: doctor.specialties.map((s: any) => s.title).join(", "),
+                    specialization: doctor.specialties
+                        .map((doctorSpecialty) => doctorSpecialty.specialty.title)
+                        .filter(Boolean)
+                        .join(", ") || doctor.designation || "Healthcare Provider",
                     appointmentDate: new Date(appointmentData.schedule.startDateTime).toLocaleString(),
                     issuedDate: new Date().toLocaleDateString(),
                     prescriptionId: result.id,
@@ -155,7 +162,16 @@ const myPrescriptions = async (user: IRequestUser) => {
             },
             include: {
                 patient: { include: { user: true } },
-                doctor: { include: { user: true } },
+                doctor: {
+                    include: {
+                        user: true,
+                        specialties: {
+                            include: {
+                                specialty: true
+                            }
+                        }
+                    }
+                },
                 appointment: {
                     include: {
                         schedule: true
@@ -175,7 +191,16 @@ const myPrescriptions = async (user: IRequestUser) => {
             },
             include: {
                 patient: { include: { user: true } },
-                doctor: { include: { user: true } },
+                doctor: {
+                    include: {
+                        user: true,
+                        specialties: {
+                            include: {
+                                specialty: true
+                            }
+                        }
+                    }
+                },
                 appointment: {
                     include: {
                         schedule: true
@@ -303,7 +328,16 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
         },
         include: {
             patient: { include: { user: true } },
-            doctor: { include: { user: true } },
+            doctor: {
+                include: {
+                    user: true,
+                    specialties: {
+                        include: {
+                            specialty: true
+                        }
+                    }
+                }
+            },
             appointment: {
                 include: {
                     schedule: true
@@ -322,7 +356,10 @@ const updatePrescription = async (user: IRequestUser, prescriptionId: string, pa
             templateData: {
                 patientName: result.patient.user.name,
                 doctorName: result.doctor.user.name,
-                specialization: "Healthcare Provider",
+                specialization: result.doctor.specialties
+                    .map((doctorSpecialty) => doctorSpecialty.specialty.title)
+                    .filter(Boolean)
+                    .join(", ") || result.doctor.designation || "Healthcare Provider",
                 prescriptionId: result.id,
                 appointmentDate: new Date(result.appointment.schedule.startDateTime).toLocaleString(),
                 issuedDate: new Date(result.createdAt).toLocaleDateString(),

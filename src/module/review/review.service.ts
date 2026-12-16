@@ -1,6 +1,6 @@
 import status from "http-status";
 import AppError from "../../errorHelpers/appError";
-import { PaymentStatus, Role } from "../../generated/prisma/enums";
+import { AppointmentStatus, PaymentStatus, Role } from "../../generated/prisma/enums";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { IQueryParams } from "../../interfaces/query.interface";
 import { prisma } from "../../lib/prisma";
@@ -24,6 +24,20 @@ const giveReview = async (user: IRequestUser, payload: ICreateReviewPayload) => 
 
     if (appointmentData.paymentStatus !== PaymentStatus.PAID) {
         throw new AppError(status.BAD_REQUEST, "you can only review after payment is done")
+    }
+
+    if (appointmentData.status !== AppointmentStatus.COMPLETED) {
+        throw new AppError(status.BAD_REQUEST, "you can only review completed appointments")
+    }
+
+    const prescription = await prisma.prescription.findUnique({
+        where: {
+            appointmentId: payload.appointmentId
+        }
+    })
+
+    if (!prescription) {
+        throw new AppError(status.BAD_REQUEST, "you can only review after the doctor provides a prescription")
     }
 
     if (appointmentData.patientId !== patientData.id) {
